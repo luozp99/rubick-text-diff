@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>文本对比</title>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f5f5f5;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+    
+    .header {
+      text-align: center;
+      margin-bottom: 15px;
+    }
+    
+    .header h1 {
+      font-size: 20px;
+      color: #333;
+      margin-bottom: 5px;
+    }
+    
+    .header p {
+      font-size: 12px;
+      color: #666;
+    }
+    
+    /* 标签栏 */
+    .tab-bar {
+      display: flex;
+      background: white;
+      border-radius: 8px 8px 0 0;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    
+    .tab {
+      padding: 10px 20px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #666;
+      background: #f5f5f5;
+      border: none;
+      cursor: pointer;
+    }
+    
+    .tab.active {
+      color: #333;
+      background: white;
+      border-bottom: 2px solid #2196f3;
+    }
+    
+    /* 对比容器 */
+    .diff-container {
+      display: grid;
+      grid-template-columns: 1fr 2px 1fr;
+      gap: 0;
+      background: white;
+      border-radius: 0 0 8px 8px;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      height: calc(100vh - 100px);
+    }
+    
+    .diff-panel {
+      position: relative;
+    }
+    
+    .input-wrapper {
+      position: relative;
+      height: 100%;
+      min-height: 0;
+      overflow: auto;
+    }
+    
+    /* 输入框和高亮层 - 精确对齐 */
+    .input-area, .highlight-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      min-height: 100%;
+      font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+      font-size: 13px;
+      line-height: 24px;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    
+    /* 透明输入框 */
+    .input-area {
+      z-index: 10;
+      background: transparent;
+      color: #333;
+      caret-color: #333;
+      padding: 0 10px 0 66px;
+      border: none;
+      outline: none;
+      resize: none;
+      overflow: hidden;
+    }
+    
+    /* 高亮层 */
+    .highlight-layer {
+      z-index: 5;
+      pointer-events: none;
+      padding: 0;
+      color: transparent;
+    }
+    
+    .diff-line {
+      display: flex;
+      border-bottom: 1px solid #f0f0f0;
+      min-height: 24px;
+    }
+    
+    .line-number {
+      flex: 0 0 55px;
+      width: 55px;
+      text-align: right;
+      padding: 0 10px;
+      color: #999;
+      user-select: none;
+      background: #fafafa;
+      border-right: 1px solid #f0f0f0;
+      line-height: 24px;
+    }
+    
+    .line-content {
+      flex: 1;
+      white-space: pre-wrap;
+      word-break: break-all;
+      padding: 0 10px;
+      line-height: 24px;
+    }
+    
+    /* 左边面板 - 红色系 */
+    .left .diff-line.has-diff {
+      background: #ffcdd2;
+    }
+    
+    .left .diff-line.has-diff .line-content .diff-char {
+      background: hsl(0, 79%, 63%);
+      color: transparent;
+      padding: 0;
+      border-radius: 0;
+      font-weight: normal;
+    }
+    
+    /* 右边面板 - 绿色系 */
+    .right .diff-line.has-diff {
+      background: #c8e6c9;
+    }
+    
+    .right .diff-line.has-diff .line-content .diff-char {
+      background: #45d84d;
+      color: transparent;
+      padding: 0;
+      border-radius: 0;
+      font-weight: normal;
+    }
+    
+    /* 分割线 */
+    .divider {
+      width: 2px;
+      background: #e0e0e0;
+    }
+    
+    /* 提示文字 */
+    .placeholder {
+      position: absolute;
+      top: 0;
+      left: 56px;
+      padding: 0 10px;
+      color: #ccc;
+      pointer-events: none;
+      z-index: 1;
+      line-height: 24px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="container">
+      <div class="header"></div>
+      
+      <!-- 标签栏 -->
+      <div class="tab-bar">
+        <button class="tab active">📄 文本</button>
+      </div>
+      
+      <!-- 对比容器 -->
+      <div class="diff-container">
+        <!-- 左边面板 -->
+        <div class="diff-panel left">
+          <div class="input-wrapper" ref="wrapperA">
+            <textarea 
+              class="input-area"
+              v-model="textA"
+              spellcheck="false"
+              @input="onInput"
+              @keydown.tab.prevent="onTabKey('A', $event)"
+              @compositionstart="onCompositionStart"
+              @compositionend="onCompositionEnd"
+            ></textarea>
+            <div class="highlight-layer">
+              <div 
+                v-for="(line, index) in leftLines" 
+                :key="'left-' + index"
+                class="diff-line"
+                :class="{ 'has-diff': line.hasDiff }"
+              >
+                <div class="line-number">{{ index + 1 }}</div>
+                <div class="line-content" v-html="line.content"></div>
+              </div>
+            </div>
+            <div class="placeholder" v-if="!textA">输入第一段文本...</div>
+          </div>
+        </div>
+        
+        <!-- 中间分割线 -->
+        <div class="divider"></div>
+        
+        <!-- 右边面板 -->
+        <div class="diff-panel right">
+          <div class="input-wrapper" ref="wrapperB">
+            <textarea 
+              class="input-area"
+              v-model="textB"
+              spellcheck="false"
+              @input="onInput"
+              @keydown.tab.prevent="onTabKey('B', $event)"
+              @compositionstart="onCompositionStart"
+              @compositionend="onCompositionEnd"
+            ></textarea>
+            <div class="highlight-layer">
+              <div 
+                v-for="(line, index) in rightLines" 
+                :key="'right-' + index"
+                class="diff-line"
+                :class="{ 'has-diff': line.hasDiff }"
+              >
+                <div class="line-number">{{ index + 1 }}</div>
+                <div class="line-content" v-html="line.content"></div>
+              </div>
+            </div>
+            <div class="placeholder" v-if="!textB">输入第二段文本...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <script>
+    const { createApp } = Vue;
+    
+    createApp({
+      data() {
+        return {
+          textA: '',
+          textB: '',
+          leftLines: [],
+          rightLines: [],
+          debounceTimer: null,
+          rafId: null,
+          isComposing: false
+        };
+      },
+      methods: {
+        escapeHtml(text) {
+          const div = document.createElement('div');
+          div.textContent = text;
+          return div.innerHTML;
+        },
+        
+        // 对比并高亮
+        compareAndHighlight() {
+          const linesA = this.textA.split('\n');
+          const linesB = this.textB.split('\n');
+          
+          this.leftLines = [];
+          this.rightLines = [];
+          
+          const maxLen = Math.max(linesA.length, linesB.length);
+          
+          for (let i = 0; i < maxLen; i++) {
+            const lineA = linesA[i] || '';
+            const lineB = linesB[i] || '';
+            
+            if (lineA === lineB) {
+              this.leftLines.push({ hasDiff: false, content: this.escapeHtml(lineA) });
+              this.rightLines.push({ hasDiff: false, content: this.escapeHtml(lineB) });
+            } else {
+              this.leftLines.push({ hasDiff: true, content: this.highlightDiff(lineA, lineB) });
+              this.rightLines.push({ hasDiff: true, content: this.highlightDiff(lineB, lineA) });
+            }
+          }
+        },
+        
+        // 高亮差异字符
+        highlightDiff(current, other) {
+          if (!current) return '';
+          if (!other) return this.escapeHtml(current);
+          
+          const result = [];
+          const currentChars = current.split('');
+          const otherChars = other.split('');
+          
+          for (let i = 0; i < currentChars.length; i++) {
+            const char = currentChars[i];
+            if (char === otherChars[i]) {
+              result.push(this.escapeHtml(char));
+            } else {
+              result.push(`<span class="diff-char">${this.escapeHtml(char)}</span>`);
+            }
+          }
+          
+          return result.join('');
+        },
+        
+        scheduleCompare() {
+          if (this.rafId != null) return;
+          this.rafId = requestAnimationFrame(() => {
+            this.rafId = null;
+            this.compareAndHighlight();
+          });
+        },
+
+        onInput() {
+          if (this.isComposing) return;
+          this.scheduleCompare();
+        },
+
+        onCompositionStart() {
+          this.isComposing = true;
+        },
+
+        onCompositionEnd() {
+          this.isComposing = false;
+          this.scheduleCompare();
+        }
+        ,
+
+        onTabKey(which, e) {
+          const el = e.target;
+          if (!el) return;
+          const start = el.selectionStart ?? 0;
+          const end = el.selectionEnd ?? 0;
+          const val = which === 'A' ? this.textA : this.textB;
+          const next = val.slice(0, start) + '\t' + val.slice(end);
+
+          if (which === 'A') this.textA = next;
+          else this.textB = next;
+
+          this.$nextTick(() => {
+            el.selectionStart = el.selectionEnd = start + 1;
+          });
+          this.onInput();
+        }
+      },
+      watch: {
+        textA() { this.onInput(); },
+        textB() { this.onInput(); }
+      },
+      mounted() {
+        this.compareAndHighlight();
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

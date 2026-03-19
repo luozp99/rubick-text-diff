@@ -1,0 +1,25 @@
+{
+  "name": "@luozp/rubick-text-diff",
+  "pluginName": "文本对比",
+  "description": "纯文本对比工具，快速找出两段文本的差异",
+  "author": "罗山主",
+  "main": "index.html",
+  "logo": "https://cdn-icons-png.flaticon.com/512/2232/2232688.png",
+  "version": "1.0.0",
+  "preload": "preload.js",
+  "homePage": "https://github.com/rubick-text-diff/README.md",
+  "pluginType": "ui",
+  "features": [
+    {
+      "code": "diff",
+      "explain": "文本对比 - 快速比较两段文本的差异",
+      "cmds": [
+        "diff",
+        "text-diff",
+        "对比",
+        "文本对比",
+        "比较"
+      ]
+    }
+  ]
+}
